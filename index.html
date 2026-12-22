@@ -454,7 +454,7 @@ if (REMOTE) {
         <button class="btn primary" id="btnAdd">加入</button>
       </div>
       <div class="opts" id="addOpts"></div>
-      <input class="note" id="newNote" placeholder="地點或備註（選填）" hidden />
+      <input class="note" id="newNote" placeholder="備註（選填）" hidden />
       <div class="presets" id="presets"></div>
     </div>
 
@@ -645,6 +645,7 @@ function parseRange(t) {
 }
 const startMin = t => { const r = parseRange(t); return r ? +r.s.slice(0,2) * 60 + +r.s.slice(3) : 99999; };
 const showTime = t => { const r = parseRange(t); return r ? (r.e ? `${r.s}–${r.e}` : r.s) : (t || "彈性時段"); };
+const cellH = sec => { const v = Math.round(sec / 360) / 10; return (Number.isInteger(v) ? v : v.toFixed(1)) + "h"; };   // 月曆格子用：1.1h
 const fmtH = sec => { const m = Math.round(Math.max(0, sec) / 60), h = Math.floor(m / 60), r = m % 60; return h ? (r ? `${h}h${r}m` : `${h}h`) : `${r}m`; };   // 1h1m 格式
 
 function lsGet(k, def) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } }
@@ -835,7 +836,7 @@ function evRange(x) {
 function dayItems(date) {
   const ev = (DATA.events || []).filter(x => { const r = evRange(x); return r.s && r.s <= date && date <= r.e; }).map(x => {
     const r = evRange(x), n = r.n, i = Math.round((parseKey(date) - parseKey(r.s)) / 864e5) + 1;
-    return { kind: "event", row: x._row, time: i === 1 ? x.time : "全天", title: x.title, note: x.note, span: n > 1 ? { i, n, s: r.s, e: r.e } : null };
+    return { kind: "event", row: x._row, time: i === 1 ? x.time : "全天", title: x.title, note: x.note, place: String(x.place || ""), span: n > 1 ? { i, n, s: r.s, e: r.e } : null };
   });
   const tk = (DATA.schedule || []).filter(x => effDate(x) === date).map(toTask);
   return [...ev, ...tk].sort((a, b) => startMin(a.time) - startMin(b.time) || (a.kind === b.kind ? ((a.ord || 1e6) - (b.ord || 1e6) || a.row - b.row) : (a.kind === "event" ? -1 : 1)));
@@ -859,11 +860,11 @@ function itemHtml(it, grip) {
   return `<div class="item ${it.kind === "event" ? "ev" : ""} ${it.done ? "done" : ""}" data-dk="${it.kind}" data-drow="${it.row}" data-flex="${flex ? 1 : 0}" data-dt="${esc(it.title)}">
     ${lead}
     <div class="body">
-      <div class="title" ${it.kind === "task" ? `data-act="detail" data-row="${it.row}" style="cursor:pointer;"` : ""}>${esc(it.title)}</div>
+      <div class="title" ${it.kind === "task" ? `data-act="detail" data-row="${it.row}" style="cursor:pointer;"` : `data-act="evdetail" data-row="${it.row}" style="cursor:pointer;"`}>${esc(it.title)}</div>
       <div class="meta">
         <button class="tchip" data-act="time" data-kind="${it.kind}" data-row="${it.row}">${esc(showTime(it.time || (it.kind === "event" ? "全天" : "")))}</button>
         ${it.kind === "event" ? `<button class="tchip" data-act="evdate" data-row="${it.row}">📅 ${it.span ? `${it.span.s.slice(5).replace("-", "/")}–${it.span.e.slice(5).replace("-", "/")} · 第 ${it.span.i}/${it.span.n} 天` : "日期"}</button>` : ""}
-        ${badge}${it.subs && it.subs.length ? `<span class="badge ok" data-act="detail" data-row="${it.row}">☑ ${doneSubs}/${it.subs.length}</span>` : ""}${it.memo ? `<span class="muted" data-act="detail" data-row="${it.row}">📝</span>` : ""}${tagChip(it.tag)}${it.recur ? `<span class="muted" title="重複任務">🔁</span>` : ""}${it.note ? `<span class="muted">${esc(it.note)}</span>` : ""}
+        ${badge}${it.subs && it.subs.length ? `<span class="badge ok" data-act="detail" data-row="${it.row}">☑ ${doneSubs}/${it.subs.length}</span>` : ""}${it.memo ? `<span class="muted" data-act="detail" data-row="${it.row}">📝</span>` : ""}${tagChip(it.tag)}${it.recur ? `<span class="muted" title="重複任務">🔁</span>` : ""}${it.place ? `<span class="muted">📍 ${esc(it.place)}</span>` : ""}${it.note ? `<span class="muted">${esc(it.note)}</span>` : ""}
       </div>
     </div>
     ${grip && flex ? `<span class="grip" data-grip="${it.row}" title="拖曳排序">⋮⋮</span>` : ""}
@@ -938,7 +939,7 @@ function renderAddCard() {
     [["上午","09:00-12:00"],["下午","13:30-17:30"],["晚上","20:00-22:30"],[flex, flex]].map(q => `<button class="chip" data-q="${esc(q[1])}">${q[0]}</button>`).join("") +
     (task ? `<label class="chip">🏷 <input id="newTag" list="tagList" placeholder="標籤" value="${esc(ui.newTag)}" autocomplete="off"></label><button class="chip ${ui.repeat ? "on" : ""}" data-q="repeat">🔁 ${ui.repeat ? esc(repeatText(ui.repeat)) : "重複"}</button>` : "") +
     (task && !ui.repeat ? `<label class="chip" title="設定截止日後，任務只會顯示在截止日那天">截止 <input type="date" id="newDeadline" value="${esc(ui.newDeadline)}"><input type="time" id="newDeadTime" value="${esc(ui.newDeadTime)}" ${ui.newDeadline ? "" : "disabled"} title="截止時間（選填）"></label>` : "");
-  $("addOpts").insertAdjacentHTML("beforeend", task ? "" : `<label class="chip">📅 <input type="date" id="evStart" value="${esc(ui.evStart || ui.date)}"> → <input type="date" id="evEnd" value="${esc(ui.evEnd)}" min="${esc(ui.evStart || ui.date)}" title="結束日（跨日行程才需要）"></label>`);
+  $("addOpts").insertAdjacentHTML("beforeend", task ? "" : `<label class="chip">📍 <input id="newPlace" placeholder="地點" style="width:84px;"></label><label class="chip">📅 <input type="date" id="evStart" value="${esc(ui.evStart || ui.date)}"> → <input type="date" id="evEnd" value="${esc(ui.evEnd)}" min="${esc(ui.evStart || ui.date)}" title="結束日（跨日行程才需要）"></label>`);
   if (!task) { $("evStart").onchange = e => { ui.evStart = e.target.value; if (ui.evEnd && ui.evEnd < ui.evStart) ui.evEnd = ""; renderAddCard(); }; $("evEnd").onchange = e => ui.evEnd = e.target.value; }
   $("tagList").innerHTML = allTags().map(t => `<option value="${esc(t)}">`).join("");
   const tg = $("newTag"); if (tg) tg.oninput = () => ui.newTag = tg.value.trim();
@@ -983,9 +984,9 @@ function addItem() {
       if (dd && dd !== ui.date) msg = `已加入，會顯示在 ${dd.slice(5)}`;
     }
   } else {
-    const time = ui.newTime || "全天", note = $("newNote").value.trim(), st = ui.evStart || ui.date, en = ui.evEnd && ui.evEnd > st ? ui.evEnd : "";
-    DATA.events.push({ date: st, time, title, note, endDate: en, _row: nextRow(DATA.events) });
-    call("addEventItem", [st, time, title, note, en]); $("newNote").value = ""; ui.evStart = ""; ui.evEnd = "";
+    const time = ui.newTime || "全天", note = $("newNote").value.trim(), st = ui.evStart || ui.date, en = ui.evEnd && ui.evEnd > st ? ui.evEnd : "", place = ($("newPlace") ? $("newPlace").value.trim() : "");
+    DATA.events.push({ date: st, time, title, note, endDate: en, place, _row: nextRow(DATA.events) });
+    call("addEventItem", [st, time, title, note, en, place]); $("newNote").value = ""; ui.evStart = ""; ui.evEnd = "";
     if (st !== ui.date) msg = `已加入，從 ${st.slice(5).replace("-", "/")} 開始`;
   }
   $("newTitle").value = ""; ui.newTime = ui.mode === "event" ? "14:00-15:00" : "";
@@ -1002,6 +1003,7 @@ const onItemClick = e => {
   } else if (act === "del") {
     removeRow(kind === "event" ? DATA.events : DATA.schedule, row);
     call(kind === "event" ? "deleteEventItem" : "deleteScheduleItem", [row]); renderAll(); toast("已刪除");
+  } else if (act === "evdetail") { openEventDetail(row);
   } else if (act === "detail") { openTaskDetail(row);
   } else if (act === "evdate") { openEvDateSheet(row);
   } else if (act === "time") {
@@ -1059,6 +1061,16 @@ $("logList").onclick = e => {
   $("ltOk").onclick = () => { const v = $("ltIn").value.trim(); r.tag = v; closeSheet(); call("setLogTag", [row, v]); renderAll(); toast("已更新標籤"); };
 };
 
+function openEventDetail(row) {
+  const x = DATA.events.find(z => z._row === row); if (!x) return;
+  openSheet(`<h3>行程詳情</h3><label>名稱<input id="edT" value="${esc(x.title)}"></label>
+    <label>📍 地點（選填）<input id="edP" value="${esc(x.place || "")}" placeholder="例如：嘉義火車站"></label>
+    <label>備註（選填）<textarea id="edN" rows="4" style="width:100%;font-size:16px;">${esc(x.note || "")}</textarea></label>
+    <div class="acts"><button class="btn ghost" id="edX2">取消</button><button class="btn primary" id="edOk2">儲存</button></div>`);
+  $("edX2").onclick = closeSheet;
+  $("edOk2").onclick = () => { const t = $("edT").value.trim() || x.title, pl = $("edP").value.trim(), n = $("edN").value.trim();
+    x.title = t; x.place = pl; x.note = n; closeSheet(); call("updateEventDetail", [row, t, pl, n]); renderAll(); toast("已儲存"); };
+}
 function openEvDateSheet(row) {
   const it = DATA.events.find(x => x._row === row); if (!it) return; const r = evRange(it);
   openSheet(`<h3>行程日期</h3><div class="two"><label>開始日<input type="date" id="edS" value="${r.s}"></label><label>結束日（單日免填）<input type="date" id="edE" value="${r.n > 1 ? r.e : ""}"></label></div>
@@ -1133,7 +1145,7 @@ function renderCalendar() {
       }
       const its = itemsOf(k).filter(i => !(i.c === "e" && laneOf[i.id] !== undefined)), cap = Math.max(2, maxItems - laneN), show = its.length > cap ? cap - 1 : its.length;
       html += `<div class="day ${k === tk ? "today" : ""} ${k === ui.date ? "sel" : ""}" data-date="${k}">
-        <div class="top"><span class="n">${d}</span>${h >= 0.05 ? `<span class="h">${fmtH(sec[k])}</span>` : ""}</div>
+        <div class="top"><span class="n">${d}</span>${h >= 0.05 ? `<span class="h">${cellH(sec[k])}</span>` : ""}</div>
         ${bars}
         ${its.slice(0, show).map(i => `<div class="ci ${i.c} ${i.done ? "done" : ""}" ${i.dk ? `data-dk="${i.dk}" data-drow="${i.drow}" data-dt="${esc(i.t)}"` : ""} title="${esc(i.t)}">${esc(i.t)}</div>`).join("")}
         ${its.length > show ? `<div class="more">+${its.length - show} 項</div>` : ""}</div>`;
@@ -1673,7 +1685,7 @@ function runSearch(q) {
   if (!q) { $("qRes").innerHTML = ""; return; }
   const has = (...f) => f.some(z => String(z || "").toLowerCase().includes(q)), md = d => d ? d.slice(0, 4) + "/" + d.slice(5, 7) + "/" + d.slice(8) : "";
   const tasks = (DATA.schedule || []).filter(x => has(x.task, x.tag, x.note, x.subs)).sort((a, b) => effDate(b).localeCompare(effDate(a))).slice(0, 20);
-  const evs = (DATA.events || []).filter(x => has(x.title, x.note)).sort((a, b) => toIsoDate(b.date).localeCompare(toIsoDate(a.date))).slice(0, 20);
+  const evs = (DATA.events || []).filter(x => has(x.title, x.note, x.place)).sort((a, b) => toIsoDate(b.date).localeCompare(toIsoDate(a.date))).slice(0, 20);
   const bks = (DATA.books || []).filter(x => has(x.title, x.note)).slice(0, 20);
   const notes = []; (DATA.monthNotes || []).forEach(r => noteLines(String(r.bullets || "")).forEach(l => { if (has(l)) notes.push({ m: String(r.month), l }); }));
   const cds = (DATA.countdowns || []).filter(x => has(x.title, x.note));
@@ -1696,10 +1708,10 @@ function openQuick() {
   let mode = "task", pick = "";
   const d0 = ui.tab === "today" || ui.tab === "cal" ? ui.date : todayKey();
   const chips = () => { const flex = mode === "task" ? "彈性時段" : "全天"; return [[flex, ""], ["上午", "09:00-12:00"], ["下午", "13:30-17:30"], ["晚上", "20:00-22:30"]].map(q => `<button class="chip ${pick === q[1] ? "on" : ""}" data-qt="${esc(q[1])}">${q[0]}</button>`).join(""); };
-  const redraw = () => { $("qkSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.m === mode)); $("qkTm").innerHTML = chips(); $("qkEw").hidden = mode !== "event"; $("qkGw").hidden = mode !== "task"; };
+  const redraw = () => { $("qkSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.m === mode)); $("qkTm").innerHTML = chips(); $("qkEw").hidden = mode !== "event"; $("qkGw").hidden = mode !== "task"; $("qkPw").hidden = mode !== "event"; };
   openSheet(`<h3>快速新增</h3><div class="seg" id="qkSeg" style="margin-bottom:12px;"><button data-m="task" class="on">任務</button><button data-m="event">行程</button></div>
     <label>名稱<input id="qkT" placeholder="要做什麼？" autocomplete="off"></label>
-    <div class="two"><label>日期<input type="date" id="qkD" value="${d0}"></label><label id="qkEw" hidden>結束日（跨日才填）<input type="date" id="qkE"></label><label id="qkGw">標籤（選填）<input id="qkG" list="tagList" autocomplete="off"></label></div>
+    <div class="two"><label>日期<input type="date" id="qkD" value="${d0}"></label><label id="qkEw" hidden>結束日（跨日才填）<input type="date" id="qkE"></label><label id="qkGw">標籤（選填）<input id="qkG" list="tagList" autocomplete="off"></label><label id="qkPw" hidden>📍 地點（選填）<input id="qkP" autocomplete="off"></label></div>
     <div class="lbl2">時間</div><div class="row" id="qkTm" style="flex-wrap:wrap;gap:6px;margin-bottom:10px;"></div>
     <label>或只設開始時間<input type="time" id="qkS"></label>
     <div class="acts"><button class="btn ghost" id="qkX">取消</button><button class="btn primary" id="qkOk">加入</button></div>`);
@@ -1711,7 +1723,7 @@ function openQuick() {
     const title = $("qkT").value.trim(); if (!title) return toast("請先輸入名稱");
     const d = $("qkD").value || d0, st = $("qkS").value, time = st || (pick && pick !== "__x" ? pick : (mode === "task" ? "彈性時段" : "全天"));
     if (mode === "task") { const tag = $("qkG").value.trim(); DATA.schedule.push({ date: d, time, task: title, done: false, deadline: "", tag, _row: nextRow(DATA.schedule) }); call("addScheduleItem", [d, time, title, "", tag]); }
-    else { const en = $("qkE").value > d ? $("qkE").value : ""; DATA.events.push({ date: d, time, title, note: "", endDate: en, _row: nextRow(DATA.events) }); call("addEventItem", [d, time, title, "", en]); }
+    else { const en = $("qkE").value > d ? $("qkE").value : ""; const pl = $("qkP").value.trim(); DATA.events.push({ date: d, time, title, note: "", endDate: en, place: pl, _row: nextRow(DATA.events) }); call("addEventItem", [d, time, title, "", en, pl]); }
     closeSheet(); renderAll(); toast(`已加入 ${d.slice(5).replace("-", "/")}`);
   };
   $("qkOk").onclick = go; $("qkT").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) go(); });
