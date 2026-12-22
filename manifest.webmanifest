@@ -1,6 +1,6 @@
 {
- "name": "專注手帳",
- "short_name": "專注手帳",
+ "name": "Momento",
+ "short_name": "Momento",
  "start_url": "./",
  "display": "standalone",
  "background_color": "#f5f3ee",
